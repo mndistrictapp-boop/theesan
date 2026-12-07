@@ -1,0 +1,401 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isEmailVerified() && request.auth.token.email == 'kumaratheesan@gmail.com';
+    }
+
+    function isAdmin() {
+      return isEmailVerified() && (
+        isBootstrappedAdmin() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true
+        )
+      );
+    }
+
+    function isActiveStaff() {
+      return isEmailVerified() && (
+        isBootstrappedAdmin() ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true &&
+          (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'officer'])
+        )
+      );
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isOptionalDateStr(d) {
+      return d is string && (d == '' || (d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$')));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'designation', 'division', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'designation', 'division', 'active', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() <= 254 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 160 &&
+        (data.role in ['admin', 'officer']) &&
+        data.designation is string && data.designation.size() <= 160 &&
+        data.division is string && data.division.size() <= 160 &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminMarker(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() <= 254 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidGNDivision(data) {
+      return data.keys().hasAll(['nameEn', 'nameTa', 'code', 'gnOfficerName', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['nameEn', 'nameTa', 'code', 'gnOfficerName', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 150 &&
+        data.nameTa is string && data.nameTa.size() <= 150 &&
+        data.code is string && data.code.size() <= 40 &&
+        data.gnOfficerName is string && data.gnOfficerName.size() <= 150 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEquipmentType(data) {
+      return data.keys().hasAll(['nameEn', 'nameTa', 'category', 'totalReceived', 'totalIssued', 'availableStock', 'remarks', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['nameEn', 'nameTa', 'category', 'totalReceived', 'totalIssued', 'availableStock', 'remarks', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 150 &&
+        data.nameTa is string && data.nameTa.size() <= 150 &&
+        data.category is string && data.category.size() <= 100 &&
+        data.totalReceived is int && data.totalReceived >= 0 &&
+        data.totalIssued is int && data.totalIssued >= 0 &&
+        data.availableStock is int && data.availableStock >= 0 &&
+        data.availableStock == data.totalReceived - data.totalIssued &&
+        data.remarks is string && data.remarks.size() <= 500 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBeneficiary(data) {
+      return data.keys().hasAll([
+          'serialNumber', 'serialNo', 'applicantName', 'gnDivisionId', 'gnDivisionName',
+          'equipmentId', 'equipmentName', 'appliedDate', 'tpNo', 'nicNo', 'address',
+          'disabilityCategory', 'remarks', 'status', 'approvalDate', 'orderDate',
+          'receivedDate', 'issuedDate', 'signatureStatus', 'signatureDataUrl',
+          'signatureStoragePath', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'serialNumber', 'serialNo', 'applicantName', 'gnDivisionId', 'gnDivisionName',
+          'equipmentId', 'equipmentName', 'appliedDate', 'tpNo', 'nicNo', 'address',
+          'disabilityCategory', 'remarks', 'status', 'approvalDate', 'orderDate',
+          'receivedDate', 'issuedDate', 'signatureStatus', 'signatureDataUrl',
+          'signatureStoragePath', 'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.serialNumber is int && data.serialNumber >= 1 &&
+        data.serialNo is string && data.serialNo.size() >= 1 && data.serialNo.size() <= 40 &&
+        data.applicantName is string && data.applicantName.size() >= 1 && data.applicantName.size() <= 200 &&
+        isValidId(data.gnDivisionId) &&
+        data.gnDivisionName is string && data.gnDivisionName.size() >= 1 && data.gnDivisionName.size() <= 150 &&
+        isValidId(data.equipmentId) &&
+        data.equipmentName is string && data.equipmentName.size() >= 1 && data.equipmentName.size() <= 150 &&
+        isValidDateStr(data.appliedDate) &&
+        data.tpNo is string && data.tpNo.size() >= 7 && data.tpNo.size() <= 30 &&
+        data.nicNo is string && data.nicNo.size() <= 30 &&
+        data.address is string && data.address.size() <= 300 &&
+        data.disabilityCategory is string && data.disabilityCategory.size() <= 120 &&
+        data.remarks is string && data.remarks.size() <= 600 &&
+        (data.status in ['Applied', 'Under Review', 'Approved', 'Rejected', 'Equipment Ordered', 'Equipment Received', 'Equipment Issued']) &&
+        isOptionalDateStr(data.approvalDate) &&
+        isOptionalDateStr(data.orderDate) &&
+        isOptionalDateStr(data.receivedDate) &&
+        isOptionalDateStr(data.issuedDate) &&
+        (data.signatureStatus in ['Pending', 'Signed', 'Uploaded']) &&
+        data.signatureDataUrl is string && data.signatureDataUrl.size() <= 45000 &&
+        data.signatureStoragePath is string && data.signatureStoragePath.size() <= 300 &&
+        isValidId(data.createdBy) &&
+        isValidId(data.updatedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidApplicationHistory(data) {
+      return data.keys().hasAll(['status', 'eventDate', 'note', 'updatedBy', 'updatedByName', 'createdAt']) &&
+        data.keys().hasOnly(['status', 'eventDate', 'note', 'updatedBy', 'updatedByName', 'createdAt']) &&
+        (data.status in ['Applied', 'Under Review', 'Approved', 'Rejected', 'Equipment Ordered', 'Equipment Received', 'Equipment Issued']) &&
+        isOptionalDateStr(data.eventDate) &&
+        data.note is string && data.note.size() <= 400 &&
+        isValidId(data.updatedBy) &&
+        data.updatedByName is string && data.updatedByName.size() <= 160 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidEquipmentTransaction(data) {
+      return data.keys().hasAll([
+          'type', 'equipmentId', 'equipmentName', 'beneficiaryId', 'applicantName',
+          'gnDivisionName', 'transactionDate', 'quantity', 'signatureConfirmed',
+          'remarks', 'performedBy', 'performedByName', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'type', 'equipmentId', 'equipmentName', 'beneficiaryId', 'applicantName',
+          'gnDivisionName', 'transactionDate', 'quantity', 'signatureConfirmed',
+          'remarks', 'performedBy', 'performedByName', 'createdAt'
+        ]) &&
+        (data.type in ['received', 'issued']) &&
+        isValidId(data.equipmentId) &&
+        data.equipmentName is string && data.equipmentName.size() >= 1 && data.equipmentName.size() <= 150 &&
+        data.beneficiaryId is string && data.beneficiaryId.size() <= 128 &&
+        data.applicantName is string && data.applicantName.size() <= 200 &&
+        data.gnDivisionName is string && data.gnDivisionName.size() <= 150 &&
+        isValidDateStr(data.transactionDate) &&
+        data.quantity is int && data.quantity >= 1 && data.quantity <= 10000 &&
+        data.signatureConfirmed is bool &&
+        data.remarks is string && data.remarks.size() <= 500 &&
+        isValidId(data.performedBy) &&
+        data.performedByName is string && data.performedByName.size() <= 160 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['action', 'entityType', 'entityId', 'summary', 'performedBy', 'performedByEmail', 'createdAt']) &&
+        data.keys().hasOnly(['action', 'entityType', 'entityId', 'summary', 'performedBy', 'performedByEmail', 'createdAt']) &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 80 &&
+        data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 60 &&
+        data.entityId is string && data.entityId.size() <= 128 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400 &&
+        isValidId(data.performedBy) &&
+        data.performedByEmail is string && data.performedByEmail.size() <= 254 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSystemSettings(data) {
+      return data.keys().hasAll([
+          'officeNameEn', 'officeNameTa', 'districtEn', 'districtTa',
+          'longPendingDaysThreshold', 'serialPrefix', 'nextSerialNumber',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'officeNameEn', 'officeNameTa', 'districtEn', 'districtTa',
+          'longPendingDaysThreshold', 'serialPrefix', 'nextSerialNumber',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        data.officeNameEn is string && data.officeNameEn.size() >= 1 && data.officeNameEn.size() <= 200 &&
+        data.officeNameTa is string && data.officeNameTa.size() <= 200 &&
+        data.districtEn is string && data.districtEn.size() <= 120 &&
+        data.districtTa is string && data.districtTa.size() <= 120 &&
+        data.longPendingDaysThreshold is int && data.longPendingDaysThreshold >= 1 && data.longPendingDaysThreshold <= 3650 &&
+        data.serialPrefix is string && data.serialPrefix.size() >= 1 && data.serialPrefix.size() <= 20 &&
+        data.nextSerialNumber is int && data.nextSerialNumber >= 1 &&
+        isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isEmailVerified() && isValidId(userId) && isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(userId) && incoming().role == 'officer' && incoming().active == true)
+        );
+      allow update: if isEmailVerified() && isValidId(userId) && isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            existing().active == true &&
+            incoming().role == existing().role &&
+            incoming().active == existing().active &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'designation', 'division', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isEmailVerified() && isValidId(userId) && isValidAdminMarker(incoming()) &&
+        isAdmin() &&
+        incoming().uid == userId &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+    }
+
+    match /gnDivisions/{divisionId} {
+      allow get: if isValidId(divisionId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isEmailVerified() && isValidId(divisionId) && isValidGNDivision(incoming()) &&
+        isActiveStaff() &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isEmailVerified() && isValidId(divisionId) && isValidGNDivision(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isActiveStaff() && incoming().diff(existing()).affectedKeys().hasOnly(['nameEn', 'nameTa', 'code', 'gnOfficerName', 'updatedAt']))
+        );
+      allow delete: if isValidId(divisionId) && isAdmin();
+    }
+
+    match /equipmentTypes/{equipmentId} {
+      allow get: if isValidId(equipmentId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isEmailVerified() && isValidId(equipmentId) && isValidEquipmentType(incoming()) &&
+        isActiveStaff() &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isEmailVerified() && isValidId(equipmentId) && isValidEquipmentType(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isActiveStaff() && incoming().diff(existing()).affectedKeys().hasOnly(['nameEn', 'nameTa', 'category', 'remarks', 'updatedAt'])) ||
+          (isActiveStaff() && incoming().diff(existing()).affectedKeys().hasOnly(['totalReceived', 'availableStock', 'updatedAt']) && incoming().totalReceived > existing().totalReceived) ||
+          (isActiveStaff() && incoming().diff(existing()).affectedKeys().hasOnly(['totalIssued', 'availableStock', 'updatedAt']) && incoming().totalIssued > existing().totalIssued && incoming().availableStock >= 0)
+        );
+      allow delete: if isValidId(equipmentId) && isAdmin();
+    }
+
+    match /beneficiaries/{beneficiaryId} {
+      allow get: if isValidId(beneficiaryId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isEmailVerified() && isValidId(beneficiaryId) && isValidBeneficiary(incoming()) &&
+        isActiveStaff() &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/gnDivisions/$(incoming().gnDivisionId)) &&
+        exists(/databases/$(database)/documents/equipmentTypes/$(incoming().equipmentId));
+      allow update: if isEmailVerified() && isValidId(beneficiaryId) && isValidBeneficiary(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/gnDivisions/$(incoming().gnDivisionId)) &&
+        exists(/databases/$(database)/documents/equipmentTypes/$(incoming().equipmentId)) && (
+          isAdmin() ||
+          (
+            isActiveStaff() &&
+            existing().status != 'Equipment Issued' &&
+            incoming().serialNumber == existing().serialNumber &&
+            incoming().serialNo == existing().serialNo &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'applicantName', 'gnDivisionId', 'gnDivisionName', 'equipmentId', 'equipmentName',
+              'appliedDate', 'tpNo', 'nicNo', 'address', 'disabilityCategory', 'remarks',
+              'status', 'approvalDate', 'orderDate', 'receivedDate', 'issuedDate',
+              'signatureStatus', 'signatureDataUrl', 'signatureStoragePath', 'updatedBy', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(beneficiaryId) && isAdmin();
+
+      match /history/{historyId} {
+        allow get: if isValidId(beneficiaryId) && isValidId(historyId) && isActiveStaff() &&
+          exists(/databases/$(database)/documents/beneficiaries/$(beneficiaryId));
+        allow list: if isValidId(beneficiaryId) && isActiveStaff() &&
+          exists(/databases/$(database)/documents/beneficiaries/$(beneficiaryId));
+        allow create: if isEmailVerified() && isValidId(beneficiaryId) && isValidId(historyId) &&
+          isValidApplicationHistory(incoming()) &&
+          isActiveStaff() &&
+          exists(/databases/$(database)/documents/beneficiaries/$(beneficiaryId)) &&
+          incoming().updatedBy == request.auth.uid &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(beneficiaryId) && isValidId(historyId) && isAdmin();
+      }
+    }
+
+    match /equipmentTransactions/{txId} {
+      allow get: if isValidId(txId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isEmailVerified() && isValidId(txId) && isValidEquipmentTransaction(incoming()) &&
+        isActiveStaff() &&
+        exists(/databases/$(database)/documents/equipmentTypes/$(incoming().equipmentId)) &&
+        incoming().performedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(txId) && isAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isEmailVerified() && isValidId(logId) && isValidAuditLog(incoming()) &&
+        isActiveStaff() &&
+        incoming().performedBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isEmailVerified() && isValidId(settingId) && isValidSystemSettings(incoming()) &&
+        isActiveStaff() &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow update: if isEmailVerified() && isValidId(settingId) && isValidSystemSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isActiveStaff() && incoming().diff(existing()).affectedKeys().hasOnly(['nextSerialNumber', 'updatedBy', 'updatedAt']) && incoming().nextSerialNumber > existing().nextSerialNumber)
+        );
+      allow delete: if false;
+    }
+  }
+}

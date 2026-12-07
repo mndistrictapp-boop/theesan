@@ -1,0 +1,224 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Social Services Division staff profile with RBAC role.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "role": { "type": "string", "enum": ["admin", "officer"] },
+        "designation": { "type": "string", "maxLength": 160 },
+        "division": { "type": "string", "maxLength": 160 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "designation", "division", "active", "createdAt", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Explicit administrator privilege document keyed by UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdBy", "createdAt"]
+    },
+    "GNDivision": {
+      "title": "GNDivision",
+      "description": "Grama Niladhari (GN) Division within the Divisional Secretariat.",
+      "type": "object",
+      "properties": {
+        "nameEn": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "nameTa": { "type": "string", "maxLength": 150 },
+        "code": { "type": "string", "maxLength": 40 },
+        "gnOfficerName": { "type": "string", "maxLength": 150 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameEn", "nameTa", "code", "gnOfficerName", "createdBy", "createdAt", "updatedAt"]
+    },
+    "EquipmentType": {
+      "title": "EquipmentType",
+      "description": "Assistive equipment catalog item and inventory stock counts.",
+      "type": "object",
+      "properties": {
+        "nameEn": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "nameTa": { "type": "string", "maxLength": 150 },
+        "category": { "type": "string", "maxLength": 100 },
+        "totalReceived": { "type": "integer" },
+        "totalIssued": { "type": "integer" },
+        "availableStock": { "type": "integer" },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nameEn", "nameTa", "category", "totalReceived", "totalIssued", "availableStock", "remarks", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Beneficiary": {
+      "title": "Beneficiary",
+      "description": "Beneficiary registration and assistive equipment application record.",
+      "type": "object",
+      "properties": {
+        "serialNumber": { "type": "integer" },
+        "serialNo": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "applicantName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "gnDivisionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gnDivisionName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "equipmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "equipmentName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "appliedDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "tpNo": { "type": "string", "minLength": 7, "maxLength": 30 },
+        "nicNo": { "type": "string", "maxLength": 30 },
+        "address": { "type": "string", "maxLength": 300 },
+        "disabilityCategory": { "type": "string", "maxLength": 120 },
+        "remarks": { "type": "string", "maxLength": 600 },
+        "status": {
+          "type": "string",
+          "enum": ["Applied", "Under Review", "Approved", "Rejected", "Equipment Ordered", "Equipment Received", "Equipment Issued"]
+        },
+        "approvalDate": { "type": "string", "maxLength": 10 },
+        "orderDate": { "type": "string", "maxLength": 10 },
+        "receivedDate": { "type": "string", "maxLength": 10 },
+        "issuedDate": { "type": "string", "maxLength": 10 },
+        "signatureStatus": { "type": "string", "enum": ["Pending", "Signed", "Uploaded"] },
+        "signatureDataUrl": { "type": "string", "maxLength": 45000 },
+        "signatureStoragePath": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "serialNumber", "serialNo", "applicantName", "gnDivisionId", "gnDivisionName",
+        "equipmentId", "equipmentName", "appliedDate", "tpNo", "nicNo", "address",
+        "disabilityCategory", "remarks", "status", "approvalDate", "orderDate",
+        "receivedDate", "issuedDate", "signatureStatus", "signatureDataUrl",
+        "signatureStoragePath", "createdBy", "updatedBy", "createdAt", "updatedAt"
+      ]
+    },
+    "ApplicationHistory": {
+      "title": "ApplicationHistory",
+      "description": "Timeline history entry for an individual beneficiary application.",
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["Applied", "Under Review", "Approved", "Rejected", "Equipment Ordered", "Equipment Received", "Equipment Issued"]
+        },
+        "eventDate": { "type": "string", "maxLength": 10 },
+        "note": { "type": "string", "maxLength": 400 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["status", "eventDate", "note", "updatedBy", "updatedByName", "createdAt"]
+    },
+    "EquipmentTransaction": {
+      "title": "EquipmentTransaction",
+      "description": "Permanent stock receipt and beneficiary distribution transaction log.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["received", "issued"] },
+        "equipmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "equipmentName": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "beneficiaryId": { "type": "string", "maxLength": 128 },
+        "applicantName": { "type": "string", "maxLength": 200 },
+        "gnDivisionName": { "type": "string", "maxLength": 150 },
+        "transactionDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "quantity": { "type": "integer" },
+        "signatureConfirmed": { "type": "boolean" },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "performedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "performedByName": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "type", "equipmentId", "equipmentName", "beneficiaryId", "applicantName",
+        "gnDivisionName", "transactionDate", "quantity", "signatureConfirmed",
+        "remarks", "performedBy", "performedByName", "createdAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable audit log entry for system operations.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "entityType": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "performedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "performedByEmail": { "type": "string", "maxLength": 254 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "entityType", "entityId", "summary", "performedBy", "performedByEmail", "createdAt"]
+    },
+    "SystemSettings": {
+      "title": "SystemSettings",
+      "description": "Divisional Secretariat office metadata and operational thresholds.",
+      "type": "object",
+      "properties": {
+        "officeNameEn": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "officeNameTa": { "type": "string", "maxLength": 200 },
+        "districtEn": { "type": "string", "maxLength": 120 },
+        "districtTa": { "type": "string", "maxLength": 120 },
+        "longPendingDaysThreshold": { "type": "integer" },
+        "serialPrefix": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "nextSerialNumber": { "type": "integer" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "officeNameEn", "officeNameTa", "districtEn", "districtTa",
+        "longPendingDaysThreshold", "serialPrefix", "nextSerialNumber",
+        "updatedBy", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Staff user profile and role assignment"
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Administrator privilege markers"
+    },
+    "/gnDivisions/{divisionId}": {
+      "schema": { "$ref": "#/entities/GNDivision" },
+      "description": "Grama Niladhari divisions master registry"
+    },
+    "/equipmentTypes/{equipmentId}": {
+      "schema": { "$ref": "#/entities/EquipmentType" },
+      "description": "Assistive equipment catalog and stock counters"
+    },
+    "/beneficiaries/{beneficiaryId}": {
+      "schema": { "$ref": "#/entities/Beneficiary" },
+      "description": "Beneficiary assistive equipment applications"
+    },
+    "/beneficiaries/{beneficiaryId}/history/{historyId}": {
+      "schema": { "$ref": "#/entities/ApplicationHistory" },
+      "description": "Application status milestone history"
+    },
+    "/equipmentTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/EquipmentTransaction" },
+      "description": "Permanent equipment receipt and issue ledger"
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable system audit trail"
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSettings" },
+      "description": "Divisional Secretariat settings and serial counter"
+    }
+  }
+}

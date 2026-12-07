@@ -1,0 +1,8 @@
+{
+  "name": "Disability Assistive Equipment Management System",
+  "description": "Social Services Division Management System for Divisional Secretariats in Sri Lanka to register beneficiaries, track assistive equipment applications, manage stock distribution, and generate bilingual PDF reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
