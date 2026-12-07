@@ -22,6 +22,7 @@ export type NavSection =
   | 'equipment'
   | 'received'
   | 'issued'
+  | 'returned'
   | 'divisions'
   | 'search'
   | 'reports'

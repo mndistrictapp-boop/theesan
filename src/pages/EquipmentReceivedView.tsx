@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { PackageCheck, FileDown, Plus, Check, X } from 'lucide-react';
+import { PackageCheck, FileDown, Plus, Check, X, RotateCcw } from 'lucide-react';
 import { useFirebase } from '../contexts/FirebaseContext';
 import { createEquipmentType, recordEquipmentReceived } from '../services/firestoreService';
 import { downloadPdfReport } from '../services/pdfReportService';
@@ -26,15 +26,17 @@ const RECEIPT_SOURCES = [
 export function EquipmentReceivedView({
   t,
   language,
+  onOpenReturns,
   onNotify,
 }: {
   t: Translations;
   language: Language;
+  onOpenReturns?: () => void;
   onNotify: (type: 'success' | 'error' | 'info', msg: string) => void;
 }) {
   const { beneficiaries, equipmentTypes, transactions, settings } = useFirebase();
 
-  const [beneficiaryId, setBeneficiaryId] = useState('');
+  const [sourceValue, setSourceValue] = useState('');
   const [equipmentId, setEquipmentId] = useState('');
   const [newEqNameEn, setNewEqNameEn] = useState('');
   const [newEqNameTa, setNewEqNameTa] = useState('');
@@ -45,12 +47,6 @@ export function EquipmentReceivedView({
   const [submitting, setSubmitting] = useState(false);
 
   const isOthersSelected = equipmentId === OTHERS_EQUIPMENT_VALUE;
-
-  const eligibleApplicants = useMemo(() => {
-    return beneficiaries.filter((b) =>
-      ['Applied', 'Under Review', 'Approved', 'Equipment Ordered'].includes(b.status)
-    );
-  }, [beneficiaries]);
 
   const equipmentDropdownOptions = useMemo(() => {
     const byNameEn = new Map(
@@ -86,21 +82,15 @@ export function EquipmentReceivedView({
   }, [equipmentTypes]);
 
   const receivedHistory = useMemo(
-    () => transactions.filter((tx) => tx.type === 'received'),
+    () =>
+      transactions.filter(
+        (tx) =>
+          tx.type === 'received' &&
+          !tx.remarks.startsWith('Returned') &&
+          !tx.applicantName.includes('Returned')
+      ),
     [transactions]
   );
-
-  const handleSelectApplicant = (id: string) => {
-    setBeneficiaryId(id);
-    if (RECEIPT_SOURCES.some((s) => s.value === id)) {
-      return;
-    }
-    const found = beneficiaries.find((b) => b.id === id);
-    if (found) {
-      setEquipmentId(found.equipmentId);
-      setQuantity(1);
-    }
-  };
 
   const handleAddEquipmentInline = async () => {
     const trimmed = newEqNameEn.trim();
@@ -198,11 +188,7 @@ export function EquipmentReceivedView({
       return;
     }
 
-    const selectedSource = RECEIPT_SOURCES.find((s) => s.value === beneficiaryId);
-    const linkedApplicant =
-      !selectedSource && beneficiaryId
-        ? beneficiaries.find((b) => b.id === beneficiaryId) || null
-        : null;
+    const selectedSource = RECEIPT_SOURCES.find((s) => s.value === sourceValue);
 
     setSubmitting(true);
     try {
@@ -210,7 +196,6 @@ export function EquipmentReceivedView({
       await recordEquipmentReceived({
         equipmentId: resolvedEq.id,
         equipmentName: resolvedEq.name,
-        beneficiary: linkedApplicant,
         sourceName: selectedSource ? selectedSource.label : undefined,
         receivedDate,
         quantity,
@@ -220,7 +205,7 @@ export function EquipmentReceivedView({
         'success',
         `Recorded receipt of ${quantity} × ${resolvedEq.name}. Stock balance updated automatically.`
       );
-      setBeneficiaryId('');
+      setSourceValue('');
       if (equipmentId === OTHERS_EQUIPMENT_VALUE || equipmentId.startsWith(PRESET_EQUIPMENT_PREFIX)) {
         setEquipmentId(resolvedEq.id);
       }
@@ -257,18 +242,30 @@ export function EquipmentReceivedView({
         <div>
           <h1 className="text-xl font-semibold text-slate-900">{t.nav.received}</h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Register assistive equipment deliveries received at the Divisional Secretariat and link them to applications.
+            Register assistive equipment deliveries received at the Divisional Secretariat store.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleDownloadReceivedPdf}
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 whitespace-nowrap shrink-0"
-        >
-          <FileDown className="w-4 h-4" />
-          Download Received List PDF
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenReturns && (
+            <button
+              type="button"
+              onClick={onOpenReturns}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="w-4 h-4 text-blue-700" />
+              Record Equipment Return
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleDownloadReceivedPdf}
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 whitespace-nowrap shrink-0"
+          >
+            <FileDown className="w-4 h-4" />
+            Download Received List PDF
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -280,30 +277,19 @@ export function EquipmentReceivedView({
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Applicant Name (Optional — leave blank for central stock delivery)
+              Applicant Name / Supply Source (Optional — leave blank for central stock delivery)
             </label>
             <select
-              value={beneficiaryId}
-              onChange={(e) => handleSelectApplicant(e.target.value)}
+              value={sourceValue}
+              onChange={(e) => setSourceValue(e.target.value)}
               className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
             >
               <option value="">-- Central Divisional Stock Delivery --</option>
-              <optgroup label="Department / District Office Sources">
-                {RECEIPT_SOURCES.map((src) => (
-                  <option key={src.value} value={src.value}>
-                    {src.label}
-                  </option>
-                ))}
-              </optgroup>
-              {eligibleApplicants.length > 0 && (
-                <optgroup label="Registered Beneficiaries">
-                  {eligibleApplicants.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.serialNo} · {b.applicantName} ({b.equipmentName})
-                    </option>
-                  ))}
-                </optgroup>
-              )}
+              {RECEIPT_SOURCES.map((src) => (
+                <option key={src.value} value={src.value}>
+                  {src.label}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -467,7 +453,7 @@ export function EquipmentReceivedView({
                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                   <th className="py-2.5 px-4">Received Date</th>
                   <th className="py-2.5 px-4">Equipment Name</th>
-                  <th className="py-2.5 px-4">Applicant / Allocation</th>
+                  <th className="py-2.5 px-4">Supply Source</th>
                   <th className="py-2.5 px-4 text-right">Qty</th>
                   <th className="py-2.5 px-4">Remarks</th>
                 </tr>

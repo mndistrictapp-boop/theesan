@@ -13,6 +13,7 @@ import {
   Package,
   PackagePlus,
   PackageCheck,
+  RotateCcw,
   MapPin,
   Search,
   FileText,
@@ -44,6 +45,7 @@ import { PendingApplicationsView } from './pages/PendingApplicationsView';
 import { EquipmentManagementView } from './pages/EquipmentManagementView';
 import { EquipmentReceivedView } from './pages/EquipmentReceivedView';
 import { EquipmentIssuedView } from './pages/EquipmentIssuedView';
+import { EquipmentReturnedView } from './pages/EquipmentReturnedView';
 import { GNDivisionManagementView } from './pages/GNDivisionManagementView';
 import { AdvancedSearchView } from './pages/AdvancedSearchView';
 import { PDFReportsView } from './pages/PDFReportsView';
@@ -64,6 +66,7 @@ const NAV_ITEMS: Array<{
   { id: 'equipment', icon: Package },
   { id: 'received', icon: PackagePlus },
   { id: 'issued', icon: PackageCheck },
+  { id: 'returned', icon: RotateCcw },
   { id: 'divisions', icon: MapPin },
   { id: 'search', icon: Search },
   { id: 'reports', icon: FileText },
@@ -418,10 +421,22 @@ function AppShell() {
             />
           )}
           {activeNav === 'received' && (
-            <EquipmentReceivedView t={t} language={language} onNotify={notify} />
+            <EquipmentReceivedView
+              t={t}
+              language={language}
+              onOpenReturns={() => setActiveNav('returned')}
+              onNotify={notify}
+            />
           )}
           {activeNav === 'issued' && (
             <EquipmentIssuedView t={t} language={language} onNotify={notify} />
+          )}
+          {activeNav === 'returned' && (
+            <EquipmentReturnedView
+              t={t}
+              onViewBeneficiary={setViewingBeneficiary}
+              onNotify={notify}
+            />
           )}
           {activeNav === 'divisions' && (
             <GNDivisionManagementView

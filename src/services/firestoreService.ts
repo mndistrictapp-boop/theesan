@@ -480,6 +480,8 @@ export async function recordEquipmentReceived(input: {
   equipmentName: string;
   beneficiary?: Beneficiary | null;
   sourceName?: string;
+  sourceDivision?: string;
+  isReturn?: boolean;
   receivedDate: string;
   quantity: number;
   remarks: string;
@@ -491,13 +493,33 @@ export async function recordEquipmentReceived(input: {
   const eqRef = doc(db, 'equipmentTypes', input.equipmentId);
   const txRef = doc(collection(db, 'equipmentTransactions'));
   const resolvedApplicantLabel = input.beneficiary
-    ? clampStr(input.beneficiary.applicantName, FIELD_LIMITS.NAME_MAX)
-    : clampStr(input.sourceName || 'Divisional Stock Receipt', FIELD_LIMITS.NAME_MAX);
+    ? clampStr(
+        input.isReturn
+          ? `${input.beneficiary.applicantName} (Returned / மீள ஒப்படைப்பு)`
+          : input.beneficiary.applicantName,
+        FIELD_LIMITS.NAME_MAX
+      )
+    : clampStr(
+        input.isReturn && input.sourceName
+          ? `${input.sourceName} (Returned / மீள ஒப்படைப்பு)`
+          : input.sourceName || 'Divisional Stock Receipt',
+        FIELD_LIMITS.NAME_MAX
+      );
   const resolvedDivisionLabel = input.beneficiary
     ? clampStr(input.beneficiary.gnDivisionName, FIELD_LIMITS.SHORT_NAME_MAX)
+    : input.isReturn
+    ? clampStr(input.sourceDivision || 'Returned to Store', FIELD_LIMITS.SHORT_NAME_MAX)
     : input.sourceName
     ? 'Departmental Supply'
     : 'Central Store';
+  const resolvedRemarks = input.isReturn
+    ? clampStr(
+        `Returned${input.beneficiary ? ` (${input.beneficiary.serialNo})` : ''}${
+          input.remarks ? ` — ${input.remarks}` : ''
+        }`,
+        500
+      )
+    : clampStr(input.remarks, 500);
 
   try {
     await runTransaction(db, async (tx) => {
@@ -513,7 +535,7 @@ export async function recordEquipmentReceived(input: {
         updatedAt: serverTimestamp(),
       });
 
-      if (input.beneficiary) {
+      if (input.beneficiary && !input.isReturn) {
         const bRef = doc(db, 'beneficiaries', input.beneficiary.id);
         tx.update(bRef, {
           status: 'Equipment Received',
@@ -533,7 +555,7 @@ export async function recordEquipmentReceived(input: {
         transactionDate: input.receivedDate,
         quantity: qty,
         signatureConfirmed: false,
-        remarks: clampStr(input.remarks, 500),
+        remarks: resolvedRemarks,
         performedBy: uid,
         performedByName: clampStr(displayName, 160),
         createdAt: serverTimestamp(),
@@ -544,7 +566,12 @@ export async function recordEquipmentReceived(input: {
       await addDoc(collection(db, 'beneficiaries', input.beneficiary.id, 'history'), {
         status: 'Equipment Received',
         eventDate: input.receivedDate,
-        note: clampStr(`Equipment received (${qty} × ${input.equipmentName}). ${input.remarks}`.trim(), FIELD_LIMITS.NOTE_MAX),
+        note: clampStr(
+          input.isReturn
+            ? `Equipment returned to store (${qty} × ${input.equipmentName}). ${input.remarks}`.trim()
+            : `Equipment received (${qty} × ${input.equipmentName}). ${input.remarks}`.trim(),
+          FIELD_LIMITS.NOTE_MAX
+        ),
         updatedBy: uid,
         updatedByName: clampStr(displayName, 160),
         createdAt: serverTimestamp(),
@@ -552,12 +579,12 @@ export async function recordEquipmentReceived(input: {
     }
 
     await logAuditEvent(
-      'RECEIVE_EQUIPMENT',
+      input.isReturn ? 'RETURN_EQUIPMENT' : 'RECEIVE_EQUIPMENT',
       'equipmentTransactions',
       txRef.id,
-      `Received ${qty} × ${input.equipmentName}${
+      `${input.isReturn ? 'Returned' : 'Received'} ${qty} × ${input.equipmentName}${
         input.beneficiary
-          ? ` for ${input.beneficiary.applicantName}`
+          ? ` ${input.isReturn ? 'by' : 'for'} ${input.beneficiary.applicantName}`
           : input.sourceName
           ? ` from ${input.sourceName}`
           : ''
