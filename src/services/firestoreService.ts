@@ -479,6 +479,7 @@ export async function recordEquipmentReceived(input: {
   equipmentId: string;
   equipmentName: string;
   beneficiary?: Beneficiary | null;
+  sourceName?: string;
   receivedDate: string;
   quantity: number;
   remarks: string;
@@ -489,6 +490,14 @@ export async function recordEquipmentReceived(input: {
 
   const eqRef = doc(db, 'equipmentTypes', input.equipmentId);
   const txRef = doc(collection(db, 'equipmentTransactions'));
+  const resolvedApplicantLabel = input.beneficiary
+    ? clampStr(input.beneficiary.applicantName, FIELD_LIMITS.NAME_MAX)
+    : clampStr(input.sourceName || 'Divisional Stock Receipt', FIELD_LIMITS.NAME_MAX);
+  const resolvedDivisionLabel = input.beneficiary
+    ? clampStr(input.beneficiary.gnDivisionName, FIELD_LIMITS.SHORT_NAME_MAX)
+    : input.sourceName
+    ? 'Departmental Supply'
+    : 'Central Store';
 
   try {
     await runTransaction(db, async (tx) => {
@@ -519,8 +528,8 @@ export async function recordEquipmentReceived(input: {
         equipmentId: input.equipmentId,
         equipmentName: clampStr(input.equipmentName, FIELD_LIMITS.SHORT_NAME_MAX),
         beneficiaryId: input.beneficiary ? input.beneficiary.id : '',
-        applicantName: input.beneficiary ? clampStr(input.beneficiary.applicantName, FIELD_LIMITS.NAME_MAX) : 'Divisional Stock Receipt',
-        gnDivisionName: input.beneficiary ? clampStr(input.beneficiary.gnDivisionName, FIELD_LIMITS.SHORT_NAME_MAX) : 'Central Store',
+        applicantName: resolvedApplicantLabel,
+        gnDivisionName: resolvedDivisionLabel,
         transactionDate: input.receivedDate,
         quantity: qty,
         signatureConfirmed: false,
@@ -546,7 +555,13 @@ export async function recordEquipmentReceived(input: {
       'RECEIVE_EQUIPMENT',
       'equipmentTransactions',
       txRef.id,
-      `Received ${qty} × ${input.equipmentName}${input.beneficiary ? ` for ${input.beneficiary.applicantName}` : ''}`
+      `Received ${qty} × ${input.equipmentName}${
+        input.beneficiary
+          ? ` for ${input.beneficiary.applicantName}`
+          : input.sourceName
+          ? ` from ${input.sourceName}`
+          : ''
+      }`
     );
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'equipmentTransactions');
