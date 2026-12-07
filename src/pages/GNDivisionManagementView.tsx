@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { MapPin, Plus, Edit3, Trash2, FileDown, Users, X } from 'lucide-react';
+import { MapPin, Plus, Edit3, Trash2, FileDown, Users, X, DownloadCloud } from 'lucide-react';
 import { useFirebase } from '../contexts/FirebaseContext';
 import {
   createGNDivision,
   deleteGNDivision,
+  importManthaiWestGNDivisions,
   updateGNDivision,
 } from '../services/firestoreService';
 import { downloadPdfReport } from '../services/pdfReportService';
@@ -34,6 +35,7 @@ export function GNDivisionManagementView({
   const [code, setCode] = useState('');
   const [gnOfficerName, setGnOfficerName] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [importingMw, setImportingMw] = useState(false);
 
   const [selectedDivision, setSelectedDivision] = useState<GNDivision | null>(null);
   const [onlyPendingInView, setOnlyPendingInView] = useState(false);
@@ -122,13 +124,42 @@ export function GNDivisionManagementView({
     }
   };
 
+  const handleImportManthaiWest = async () => {
+    setImportingMw(true);
+    try {
+      const res = await importManthaiWestGNDivisions();
+      onNotify(
+        'success',
+        `Manthai West GN Divisions synced: ${res.added} added, ${res.updated} updated (Total 36 divisions MN/01–MN/36).`
+      );
+    } catch (err) {
+      onNotify('error', extractFriendlyError(err));
+    } finally {
+      setImportingMw(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-slate-900">{t.nav.divisions}</h1>
-        <p className="text-sm text-slate-500 mt-0.5">
-          Manage Grama Niladhari divisions, review division-level pending cases, and generate division-wise PDF reports.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900">{t.nav.divisions}</h1>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Manage Grama Niladhari divisions, review division-level pending cases, and generate division-wise PDF reports.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          disabled={importingMw}
+          onClick={handleImportManthaiWest}
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-60 whitespace-nowrap shrink-0"
+        >
+          <DownloadCloud className="w-4 h-4" />
+          {importingMw
+            ? 'Syncing 36 GN Divisions...'
+            : 'Sync All 36 Manthai West GN Divisions (MN/01–MN/36)'}
+        </button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -233,6 +264,7 @@ export function GNDivisionManagementView({
                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                   <th className="py-2.5 px-4">Code</th>
                   <th className="py-2.5 px-4">GN Division Name</th>
+                  <th className="py-2.5 px-4">GN Officer &amp; Contact</th>
                   <th className="py-2.5 px-4 text-right">Applicants</th>
                   <th className="py-2.5 px-4 text-right">Pending</th>
                   <th className="py-2.5 px-4 text-right">Issued</th>
@@ -242,8 +274,8 @@ export function GNDivisionManagementView({
               <tbody className="divide-y divide-slate-100">
                 {gnDivisions.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-500">
-                      No GN Divisions configured yet.
+                    <td colSpan={7} className="py-8 text-center text-slate-500">
+                      No GN Divisions configured yet. Click &quot;Sync All 36 Manthai West GN Divisions&quot; above to load MN/01–MN/36.
                     </td>
                   </tr>
                 ) : (
@@ -251,12 +283,15 @@ export function GNDivisionManagementView({
                     const m = divisionMetrics.get(d.id) || { total: 0, pending: 0, issued: 0 };
                     return (
                       <tr key={d.id} className="hover:bg-slate-50">
-                        <td className="py-2.5 px-4 font-mono-tabular text-xs text-slate-600">
+                        <td className="py-2.5 px-4 font-mono-tabular text-xs font-semibold text-blue-700 whitespace-nowrap">
                           {d.code || '—'}
                         </td>
                         <td className="py-2.5 px-4">
                           <div className="font-medium text-slate-900">{d.nameEn}</div>
                           {d.nameTa && <div className="text-xs text-slate-500">{d.nameTa}</div>}
+                        </td>
+                        <td className="py-2.5 px-4 text-xs text-slate-700">
+                          {d.gnOfficerName || '—'}
                         </td>
                         <td className="py-2.5 px-4 text-right font-mono-tabular">{m.total}</td>
                         <td className="py-2.5 px-4 text-right font-mono-tabular font-semibold text-amber-700">

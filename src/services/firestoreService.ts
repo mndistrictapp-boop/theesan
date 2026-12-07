@@ -30,6 +30,8 @@ import {
   type UserProfile,
   type UserRole,
 } from '../types';
+import { MANTHAI_WEST_GN_DIVISIONS } from '../data/manthaiWestGnDivisions';
+import { STANDARD_EQUIPMENT_CATALOG } from '../data/standardEquipmentCatalog';
 
 function requireAuthUid(): { uid: string; email: string; displayName: string } {
   const user = auth.currentUser;
@@ -715,77 +717,152 @@ export async function updateUserRoleAndStatus(
   }
 }
 
-// Explicit user-triggered initialization of starter Sri Lankan GN divisions & assistive equipment catalog (<= 10 docs)
-export async function seedStandardCatalogData(): Promise<{ divisionsAdded: number; equipmentAdded: number }> {
+// Import all 36 Manthai West Divisional Secretariat GN Divisions (MN/01 to MN/36)
+export async function importManthaiWestGNDivisions(): Promise<{
+  added: number;
+  updated: number;
+}> {
   const { uid } = requireAuthUid();
-  const batch = writeBatch(db);
+  try {
+    const existingSnap = await getDocs(query(collection(db, 'gnDivisions'), limit(500)));
+    const byCode = new Map<string, string>();
+    const byName = new Map<string, string>();
+    existingSnap.docs.forEach((d) => {
+      const data = d.data();
+      if (data.code) byCode.set(String(data.code).trim().toUpperCase(), d.id);
+      if (data.nameEn) byName.set(String(data.nameEn).trim().toLowerCase(), d.id);
+    });
 
-  const starterDivisions = [
-    { nameEn: 'Town East (GN 01)', nameTa: 'நகரம் கிழக்கு (GN 01)', code: 'GN-01', gnOfficerName: 'K. Selvam' },
-    { nameEn: 'Town West (GN 02)', nameTa: 'நகரம் மேற்கு (GN 02)', code: 'GN-02', gnOfficerName: 'R. Nithya' },
-    { nameEn: 'Periyakulam (GN 03)', nameTa: 'பெரியகுளம் (GN 03)', code: 'GN-03', gnOfficerName: 'S. Arulanandam' },
-    { nameEn: 'Navatkuli (GN 04)', nameTa: 'நாவற்குழி (GN 04)', code: 'GN-04', gnOfficerName: 'M. Thilaga' },
-    { nameEn: 'Chavakachcheri South (GN 05)', nameTa: 'சாவகச்சேரி தெற்கு (GN 05)', code: 'GN-05', gnOfficerName: 'V. Kugathasan' },
-  ];
+    const batch = writeBatch(db);
+    let added = 0;
+    let updated = 0;
 
-  const starterEquipment = [
-    { nameEn: 'Standard Wheelchair', nameTa: 'சக்கர நாற்காலி', category: 'Mobility Aid' },
-    { nameEn: 'Elbow Crutches (Pair)', nameTa: 'முழங்கை ஊன்றுகோல்', category: 'Mobility Aid' },
-    { nameEn: 'Hearing Aid (Digital)', nameTa: 'செவிப்புலன் கருவி', category: 'Hearing Aid' },
-    { nameEn: 'Walking Frame / Walker', nameTa: 'நடைபயிற்சி சட்டம்', category: 'Mobility Aid' },
-    { nameEn: 'White Cane (Visually Impaired)', nameTa: 'வெள்ளைக் கோல்', category: 'Visual Aid' },
-  ];
+    for (const div of MANTHAI_WEST_GN_DIVISIONS) {
+      const existingId =
+        byCode.get(div.code.toUpperCase()) || byName.get(div.nameEn.toLowerCase());
+      const officerSummary = `${div.gsEn} (${div.phone})`;
 
-  const existingDivs = await getDocs(query(collection(db, 'gnDivisions'), limit(50)));
-  const existingEqs = await getDocs(query(collection(db, 'equipmentTypes'), limit(50)));
-  const divNames = new Set(existingDivs.docs.map((d) => String(d.data().nameEn || '').toLowerCase()));
-  const eqNames = new Set(existingEqs.docs.map((d) => String(d.data().nameEn || '').toLowerCase()));
-
-  let divisionsAdded = 0;
-  let equipmentAdded = 0;
-
-  for (const div of starterDivisions) {
-    if (!divNames.has(div.nameEn.toLowerCase())) {
-      const refDoc = doc(collection(db, 'gnDivisions'));
-      batch.set(refDoc, {
-        ...div,
-        createdBy: uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      divisionsAdded++;
+      if (existingId) {
+        batch.update(doc(db, 'gnDivisions', existingId), {
+          nameEn: clampStr(div.nameEn, FIELD_LIMITS.SHORT_NAME_MAX),
+          nameTa: clampStr(div.nameTa, FIELD_LIMITS.SHORT_NAME_MAX),
+          code: clampStr(div.code, FIELD_LIMITS.CODE_MAX),
+          gnOfficerName: clampStr(officerSummary, FIELD_LIMITS.SHORT_NAME_MAX),
+          updatedAt: serverTimestamp(),
+        });
+        updated++;
+      } else {
+        const docId = div.code.replace(/[^a-zA-Z0-9_-]/g, '-');
+        batch.set(doc(db, 'gnDivisions', docId), {
+          nameEn: clampStr(div.nameEn, FIELD_LIMITS.SHORT_NAME_MAX),
+          nameTa: clampStr(div.nameTa, FIELD_LIMITS.SHORT_NAME_MAX),
+          code: clampStr(div.code, FIELD_LIMITS.CODE_MAX),
+          gnOfficerName: clampStr(officerSummary, FIELD_LIMITS.SHORT_NAME_MAX),
+          createdBy: uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        added++;
+      }
     }
-  }
 
-  for (const eq of starterEquipment) {
-    if (!eqNames.has(eq.nameEn.toLowerCase())) {
-      const refDoc = doc(collection(db, 'equipmentTypes'));
-      batch.set(refDoc, {
-        nameEn: eq.nameEn,
-        nameTa: eq.nameTa,
-        category: eq.category,
-        totalReceived: 0,
-        totalIssued: 0,
-        availableStock: 0,
-        remarks: '',
-        createdBy: uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      equipmentAdded++;
-    }
-  }
-
-  if (divisionsAdded > 0 || equipmentAdded > 0) {
     await batch.commit();
+    await logAuditEvent(
+      'IMPORT_MANTHAI_WEST_GN',
+      'gnDivisions',
+      'manthai_west_36',
+      `Imported Manthai West GN Divisions: ${added} added, ${updated} updated`
+    );
+
+    return { added, updated };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'gnDivisions');
+  }
+}
+
+// Import all 18 Standard Assistive Equipment Types (bilingual Tamil & English)
+export async function importStandardEquipmentCatalog(): Promise<{
+  added: number;
+  updated: number;
+}> {
+  const { uid } = requireAuthUid();
+  try {
+    const existingSnap = await getDocs(query(collection(db, 'equipmentTypes'), limit(500)));
+    const byId = new Set<string>();
+    const byNameEn = new Map<string, string>();
+    existingSnap.docs.forEach((d) => {
+      byId.add(d.id);
+      const data = d.data();
+      if (data.nameEn) {
+        byNameEn.set(String(data.nameEn).trim().toLowerCase(), d.id);
+      }
+    });
+
+    const batch = writeBatch(db);
+    let added = 0;
+    let updated = 0;
+
+    for (const eq of STANDARD_EQUIPMENT_CATALOG) {
+      const existingId =
+        (byId.has(eq.docId) ? eq.docId : undefined) ||
+        byNameEn.get(eq.nameEn.trim().toLowerCase());
+
+      if (existingId) {
+        batch.update(doc(db, 'equipmentTypes', existingId), {
+          nameEn: clampStr(eq.nameEn, FIELD_LIMITS.SHORT_NAME_MAX),
+          nameTa: clampStr(eq.nameTa, FIELD_LIMITS.SHORT_NAME_MAX),
+          category: clampStr(eq.category, 100),
+          updatedAt: serverTimestamp(),
+        });
+        updated++;
+      } else {
+        batch.set(doc(db, 'equipmentTypes', eq.docId), {
+          nameEn: clampStr(eq.nameEn, FIELD_LIMITS.SHORT_NAME_MAX),
+          nameTa: clampStr(eq.nameTa, FIELD_LIMITS.SHORT_NAME_MAX),
+          category: clampStr(eq.category, 100),
+          totalReceived: 0,
+          totalIssued: 0,
+          availableStock: 0,
+          remarks: '',
+          createdBy: uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        added++;
+      }
+    }
+
+    await batch.commit();
+    await logAuditEvent(
+      'IMPORT_STANDARD_EQUIPMENT',
+      'equipmentTypes',
+      'standard_catalog_18',
+      `Synced Standard Equipment Catalog: ${added} added, ${updated} updated`
+    );
+
+    return { added, updated };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'equipmentTypes');
+  }
+}
+
+// Explicit user-triggered initialization of Manthai West GN divisions & standard equipment catalog
+export async function seedStandardCatalogData(): Promise<{
+  divisionsAdded: number;
+  equipmentAdded: number;
+}> {
+  const divResult = await importManthaiWestGNDivisions();
+  const eqResult = await importStandardEquipmentCatalog();
+
+  if (divResult.added > 0 || eqResult.added > 0) {
     await logAuditEvent(
       'SEED_REFERENCE_DATA',
       'system',
       'catalog',
-      `Initialized ${divisionsAdded} GN Divisions and ${equipmentAdded} Equipment Types`
+      `Initialized ${divResult.added} GN Divisions and ${eqResult.added} Equipment Types`
     );
   }
-  return { divisionsAdded, equipmentAdded };
+  return { divisionsAdded: divResult.added, equipmentAdded: eqResult.added };
 }
 
 // --- Backup & Restore ---

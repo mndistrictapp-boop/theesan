@@ -265,7 +265,7 @@ export function SettingsView({
           <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
             <h2 className="text-sm font-semibold text-slate-900">Reference Catalog Helper</h2>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Add standard Sri Lankan assistive equipment categories and sample GN Divisions if starting a fresh database. Existing entries are never overwritten.
+              Import all 36 Manthai West Divisional Secretariat GN Divisions (MN/01–MN/36 with Tamil names &amp; GN officer details) and standard assistive equipment categories.
             </p>
             <button
               type="button"
@@ -274,7 +274,7 @@ export function SettingsView({
               className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-medium text-blue-800 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 disabled:opacity-50"
             >
               <Database className="w-4 h-4" />
-              {seeding ? 'Adding...' : 'Initialize Standard Equipment & Divisions'}
+              {seeding ? 'Syncing...' : 'Sync 36 Manthai West GN Divisions & Equipment'}
             </button>
           </div>
         </div>

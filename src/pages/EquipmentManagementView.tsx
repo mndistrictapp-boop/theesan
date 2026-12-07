@@ -7,11 +7,13 @@ import {
   FileDown,
   Users,
   X,
+  DownloadCloud,
 } from 'lucide-react';
 import { useFirebase } from '../contexts/FirebaseContext';
 import {
   createEquipmentType,
   deleteEquipmentType,
+  importStandardEquipmentCatalog,
   updateEquipmentType,
 } from '../services/firestoreService';
 import { downloadPdfReport } from '../services/pdfReportService';
@@ -46,6 +48,7 @@ export function EquipmentManagementView({
   const [initialReceived, setInitialReceived] = useState(0);
   const [remarks, setRemarks] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [syncingCatalog, setSyncingCatalog] = useState(false);
 
   const [inspectEquipment, setInspectEquipment] = useState<EquipmentType | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<EquipmentType | null>(null);
@@ -145,6 +148,21 @@ export function EquipmentManagementView({
     });
   };
 
+  const handleSyncStandardCatalog = async () => {
+    setSyncingCatalog(true);
+    try {
+      const res = await importStandardEquipmentCatalog();
+      onNotify(
+        'success',
+        `Standard Equipment Catalog synced: ${res.added} added, ${res.updated} updated (18 equipment types).`
+      );
+    } catch (err) {
+      onNotify('error', extractFriendlyError(err));
+    } finally {
+      setSyncingCatalog(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -155,14 +173,28 @@ export function EquipmentManagementView({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleStockPdf}
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 whitespace-nowrap shrink-0"
-        >
-          <FileDown className="w-4 h-4" />
-          Download Stock PDF
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={syncingCatalog}
+            onClick={handleSyncStandardCatalog}
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 disabled:opacity-60 whitespace-nowrap shrink-0"
+          >
+            <DownloadCloud className="w-4 h-4" />
+            {syncingCatalog
+              ? 'Syncing 18 Equipment Types...'
+              : 'Sync 18 Standard Equipment Types'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleStockPdf}
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 whitespace-nowrap shrink-0"
+          >
+            <FileDown className="w-4 h-4" />
+            Download Stock PDF
+          </button>
+        </div>
       </div>
 
       {/* Stock Summary Cards */}

@@ -154,6 +154,7 @@ export function EquipmentReceivedView({
               <option value="">-- Select Equipment --</option>
               {equipmentTypes.map((eq) => (
                 <option key={eq.id} value={eq.id}>
+                  {eq.nameTa ? `${eq.nameTa} / ` : ''}
                   {eq.nameEn} (Current Stock: {eq.availableStock})
                 </option>
               ))}

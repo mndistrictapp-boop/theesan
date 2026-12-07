@@ -31,10 +31,10 @@ import type {
 const BOOTSTRAPPED_ADMIN_EMAIL = 'kumaratheesan@gmail.com';
 
 const DEFAULT_SETTINGS: SystemSettings = {
-  officeNameEn: 'Divisional Secretariat — Social Services Division',
-  officeNameTa: 'பிரதேச செயலகம் — சமூக சேவைகள் பிரிவு',
-  districtEn: 'Sri Lanka',
-  districtTa: 'இலங்கை',
+  officeNameEn: 'Divisional Secretariat, Manthai West — Social Services Division',
+  officeNameTa: 'பிரதேச செயலகம், மாந்தை மேற்கு — சமூக சேவைகள் பிரிவு',
+  districtEn: 'Mannar District, Sri Lanka',
+  districtTa: 'மன்னார் மாவட்டம், இலங்கை',
   longPendingDaysThreshold: 60,
   serialPrefix: 'SS',
   nextSerialNumber: 1,
@@ -158,9 +158,21 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     const unsubDivs = onSnapshot(
       query(collection(db, 'gnDivisions'), orderBy('nameEn', 'asc'), limit(500)),
       (snap) => {
-        setGnDivisions(
-          snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<GNDivision, 'id'>) }))
-        );
+        const list = snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<GNDivision, 'id'>),
+        }));
+        list.sort((a, b) => {
+          const codeA = a.code || '';
+          const codeB = b.code || '';
+          if (codeA && codeB) {
+            return codeA.localeCompare(codeB, undefined, { numeric: true });
+          }
+          if (codeA) return -1;
+          if (codeB) return 1;
+          return a.nameEn.localeCompare(b.nameEn);
+        });
+        setGnDivisions(list);
         markLoaded();
       },
       (err) => handleFirestoreError(err, OperationType.LIST, 'gnDivisions')

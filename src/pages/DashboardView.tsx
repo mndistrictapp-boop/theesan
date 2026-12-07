@@ -229,7 +229,7 @@ export function DashboardView({
           <p className="text-sm text-slate-500 mt-0.5">{t.dashboard.subtitle}</p>
         </div>
         <div className="flex items-center gap-2.5">
-          {gnDivisions.length === 0 && equipmentTypes.length === 0 && !dataLoading && (
+          {(gnDivisions.length < 36 || equipmentTypes.length === 0) && !dataLoading && (
             <button
               type="button"
               disabled={seeding}
@@ -237,7 +237,7 @@ export function DashboardView({
               className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-blue-800 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors whitespace-nowrap shrink-0"
             >
               <Database className="w-4 h-4" />
-              {seeding ? 'Initializing...' : 'Load Starter GN Divisions & Equipment'}
+              {seeding ? 'Syncing...' : 'Load 36 Manthai West GN Divisions & Equipment'}
             </button>
           )}
           <button

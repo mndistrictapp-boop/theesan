@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Save,
   RefreshCw,
@@ -27,9 +27,13 @@ import {
   type Beneficiary,
   type SignatureStatus,
 } from '../types';
+import { STANDARD_EQUIPMENT_CATALOG } from '../data/standardEquipmentCatalog';
 import type { Translations } from '../i18n/translations';
 import { SignaturePadControl } from '../components/SignaturePadModal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+
+const OTHERS_EQUIPMENT_VALUE = '__OTHERS__';
+const PRESET_EQUIPMENT_PREFIX = 'preset:';
 
 interface BeneficiaryRegistrationViewProps {
   t: Translations;
@@ -74,17 +78,54 @@ export function BeneficiaryRegistrationView({
   const [newDivNameTa, setNewDivNameTa] = useState('');
   const [newDivCode, setNewDivCode] = useState('');
 
-  // Inline Add-New Equipment
-  const [addingEquipment, setAddingEquipment] = useState(false);
+  // Inline Add-New / "Others" Equipment
   const [newEqNameEn, setNewEqNameEn] = useState('');
   const [newEqNameTa, setNewEqNameTa] = useState('');
-  const [newEqCat, setNewEqCat] = useState<string>(EQUIPMENT_CATEGORIES[0]);
+  const [newEqCat, setNewEqCat] = useState<string>('Other');
+
+  const isOthersSelected = equipmentId === OTHERS_EQUIPMENT_VALUE;
+
+  const equipmentDropdownOptions = useMemo(() => {
+    const byNameEn = new Map(
+      equipmentTypes.map((eq) => [eq.nameEn.trim().toLowerCase(), eq])
+    );
+    const matchedIds = new Set<string>();
+
+    const standardOptions = STANDARD_EQUIPMENT_CATALOG.map((item) => {
+      const existing =
+        equipmentTypes.find((eq) => eq.id === item.docId) ||
+        byNameEn.get(item.nameEn.trim().toLowerCase());
+      if (existing) {
+        matchedIds.add(existing.id);
+        return {
+          value: existing.id,
+          label: `${item.nameTa} / ${item.nameEn} (Stock: ${existing.availableStock})`,
+        };
+      }
+      return {
+        value: `${PRESET_EQUIPMENT_PREFIX}${item.docId}`,
+        label: `${item.nameTa} / ${item.nameEn}`,
+      };
+    });
+
+    const customOptions = equipmentTypes
+      .filter((eq) => !matchedIds.has(eq.id))
+      .map((eq) => ({
+        value: eq.id,
+        label: `${eq.nameTa ? `${eq.nameTa} / ` : ''}${eq.nameEn} (Stock: ${eq.availableStock})`,
+      }));
+
+    return [...standardOptions, ...customOptions];
+  }, [equipmentTypes]);
 
   useEffect(() => {
     if (editingBeneficiary) {
       setApplicantName(editingBeneficiary.applicantName);
       setGnDivisionId(editingBeneficiary.gnDivisionId);
       setEquipmentId(editingBeneficiary.equipmentId);
+      setNewEqNameEn('');
+      setNewEqNameTa('');
+      setNewEqCat('Other');
       setAppliedDate(editingBeneficiary.appliedDate);
       setTpNo(editingBeneficiary.tpNo);
       setReceivedDate(editingBeneficiary.receivedDate || '');
@@ -112,6 +153,9 @@ export function BeneficiaryRegistrationView({
     setApplicantName('');
     setGnDivisionId('');
     setEquipmentId('');
+    setNewEqNameEn('');
+    setNewEqNameTa('');
+    setNewEqCat('Other');
     setAppliedDate(todayIso());
     setTpNo('');
     setReceivedDate('');
@@ -151,29 +195,131 @@ export function BeneficiaryRegistrationView({
   };
 
   const handleAddEquipmentInline = async () => {
-    if (!newEqNameEn.trim()) {
-      onNotify('error', 'Equipment name is required.');
+    const trimmed = newEqNameEn.trim();
+    if (!trimmed) {
+      onNotify('error', 'Please type the new equipment name.');
+      return;
+    }
+    const existing = equipmentTypes.find(
+      (eq) => eq.nameEn.trim().toLowerCase() === trimmed.toLowerCase()
+    );
+    if (existing) {
+      setEquipmentId(existing.id);
+      setNewEqNameEn('');
+      setNewEqNameTa('');
+      onNotify('info', `Existing equipment "${existing.nameEn}" selected.`);
       return;
     }
     try {
       const id = await createEquipmentType({
-        nameEn: newEqNameEn.trim(),
+        nameEn: trimmed,
         nameTa: newEqNameTa.trim(),
-        category: newEqCat,
+        category: newEqCat || 'Other',
       });
       setEquipmentId(id);
-      setAddingEquipment(false);
       setNewEqNameEn('');
       setNewEqNameTa('');
+      setNewEqCat('Other');
       onNotify('success', 'New Equipment type added and selected.');
     } catch (err) {
       onNotify('error', extractFriendlyError(err));
     }
   };
 
-  const buildPayload = () => {
-    const divObj = gnDivisions.find((d) => d.id === gnDivisionId);
+  const getCandidateEquipmentIdForValidation = (): {
+    candidateId: string;
+    customError: string | null;
+  } => {
+    if (!equipmentId) {
+      return { candidateId: '', customError: null };
+    }
+    if (equipmentId === OTHERS_EQUIPMENT_VALUE) {
+      const trimmed = newEqNameEn.trim();
+      if (!trimmed) {
+        return {
+          candidateId: '',
+          customError: 'Please type the new equipment name under ஏனையவை / Others.',
+        };
+      }
+      const existing = equipmentTypes.find(
+        (eq) =>
+          eq.nameEn.trim().toLowerCase() === trimmed.toLowerCase() ||
+          (eq.nameTa && eq.nameTa.trim().toLowerCase() === trimmed.toLowerCase())
+      );
+      return {
+        candidateId: existing ? existing.id : '__PENDING_CUSTOM_EQUIPMENT__',
+        customError: null,
+      };
+    }
+    if (equipmentId.startsWith(PRESET_EQUIPMENT_PREFIX)) {
+      const presetId = equipmentId.slice(PRESET_EQUIPMENT_PREFIX.length);
+      const preset = STANDARD_EQUIPMENT_CATALOG.find((item) => item.docId === presetId);
+      if (!preset) {
+        return { candidateId: '', customError: 'Selected equipment item is invalid.' };
+      }
+      const existing = equipmentTypes.find(
+        (eq) =>
+          eq.id === preset.docId ||
+          eq.nameEn.trim().toLowerCase() === preset.nameEn.trim().toLowerCase()
+      );
+      return {
+        candidateId: existing ? existing.id : '__PENDING_PRESET_EQUIPMENT__',
+        customError: null,
+      };
+    }
+    return { candidateId: equipmentId, customError: null };
+  };
+
+  const resolveEquipmentRecord = async (): Promise<{ id: string; name: string }> => {
+    if (equipmentId === OTHERS_EQUIPMENT_VALUE) {
+      const trimmed = newEqNameEn.trim();
+      const existing = equipmentTypes.find(
+        (eq) =>
+          eq.nameEn.trim().toLowerCase() === trimmed.toLowerCase() ||
+          (eq.nameTa && eq.nameTa.trim().toLowerCase() === trimmed.toLowerCase())
+      );
+      if (existing) {
+        return { id: existing.id, name: existing.nameEn };
+      }
+      const newId = await createEquipmentType({
+        nameEn: trimmed,
+        nameTa: newEqNameTa.trim(),
+        category: newEqCat || 'Other',
+      });
+      return { id: newId, name: trimmed };
+    }
+
+    if (equipmentId.startsWith(PRESET_EQUIPMENT_PREFIX)) {
+      const presetId = equipmentId.slice(PRESET_EQUIPMENT_PREFIX.length);
+      const preset = STANDARD_EQUIPMENT_CATALOG.find((item) => item.docId === presetId);
+      if (!preset) {
+        throw new Error('Selected equipment item could not be found.');
+      }
+      const existing = equipmentTypes.find(
+        (eq) =>
+          eq.id === preset.docId ||
+          eq.nameEn.trim().toLowerCase() === preset.nameEn.trim().toLowerCase()
+      );
+      if (existing) {
+        return { id: existing.id, name: existing.nameEn };
+      }
+      const newId = await createEquipmentType({
+        nameEn: preset.nameEn,
+        nameTa: preset.nameTa,
+        category: preset.category,
+      });
+      return { id: newId, name: preset.nameEn };
+    }
+
     const eqObj = equipmentTypes.find((e) => e.id === equipmentId);
+    return {
+      id: equipmentId,
+      name: eqObj?.nameEn || editingBeneficiary?.equipmentName || '',
+    };
+  };
+
+  const buildPayload = (resolvedEquipmentId: string, resolvedEquipmentName: string) => {
+    const divObj = gnDivisions.find((d) => d.id === gnDivisionId);
     let derivedStatus = status;
     if (issuedDate && derivedStatus !== 'Equipment Issued' && derivedStatus !== 'Rejected') {
       derivedStatus = 'Equipment Issued';
@@ -189,8 +335,8 @@ export function BeneficiaryRegistrationView({
       applicantName: applicantName.trim(),
       gnDivisionId,
       gnDivisionName: divObj?.nameEn || editingBeneficiary?.gnDivisionName || '',
-      equipmentId,
-      equipmentName: eqObj?.nameEn || editingBeneficiary?.equipmentName || '',
+      equipmentId: resolvedEquipmentId,
+      equipmentName: resolvedEquipmentName,
       appliedDate,
       tpNo: tpNo.trim(),
       nicNo: nicNo.trim(),
@@ -210,11 +356,17 @@ export function BeneficiaryRegistrationView({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const { candidateId, customError } = getCandidateEquipmentIdForValidation();
+    if (customError) {
+      onNotify('error', customError);
+      return;
+    }
+
     const errorMsg = validateBeneficiaryForm(
       {
         applicantName,
         gnDivisionId,
-        equipmentId,
+        equipmentId: candidateId,
         appliedDate,
         tpNo,
         nicNo,
@@ -233,7 +385,11 @@ export function BeneficiaryRegistrationView({
 
     setSubmitting(true);
     try {
-      const res = await registerBeneficiary(buildPayload(), settings);
+      const resolvedEq = await resolveEquipmentRecord();
+      const res = await registerBeneficiary(
+        buildPayload(resolvedEq.id, resolvedEq.name),
+        settings
+      );
       onNotify('success', `Beneficiary registered successfully (${res.serialNo}).`);
       handleClear();
     } catch (err) {
@@ -245,11 +401,17 @@ export function BeneficiaryRegistrationView({
 
   const handleUpdate = async () => {
     if (!editingBeneficiary) return;
+    const { candidateId, customError } = getCandidateEquipmentIdForValidation();
+    if (customError) {
+      onNotify('error', customError);
+      return;
+    }
+
     const errorMsg = validateBeneficiaryForm(
       {
         applicantName,
         gnDivisionId,
-        equipmentId,
+        equipmentId: candidateId,
         appliedDate,
         tpNo,
         nicNo,
@@ -269,7 +431,12 @@ export function BeneficiaryRegistrationView({
 
     setSubmitting(true);
     try {
-      await updateBeneficiary(editingBeneficiary.id, buildPayload(), editingBeneficiary.status);
+      const resolvedEq = await resolveEquipmentRecord();
+      await updateBeneficiary(
+        editingBeneficiary.id,
+        buildPayload(resolvedEq.id, resolvedEq.name),
+        editingBeneficiary.status
+      );
       onNotify('success', `Updated record ${editingBeneficiary.serialNo}.`);
       handleClear();
     } catch (err) {
@@ -368,6 +535,7 @@ export function BeneficiaryRegistrationView({
               <option value="">-- Select GN Division --</option>
               {gnDivisions.map((d) => (
                 <option key={d.id} value={d.id}>
+                  {d.code ? `${d.code} · ` : ''}
                   {d.nameEn}
                   {d.nameTa ? ` / ${d.nameTa}` : ''}
                 </option>
@@ -417,7 +585,7 @@ export function BeneficiaryRegistrationView({
             )}
           </div>
 
-          {/* Equipment Name with Add New */}
+          {/* Equipment Name with 18 Standard Items + Typeable Others Option */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-semibold text-slate-700">
@@ -425,7 +593,11 @@ export function BeneficiaryRegistrationView({
               </label>
               <button
                 type="button"
-                onClick={() => setAddingEquipment((v) => !v)}
+                onClick={() =>
+                  setEquipmentId((prev) =>
+                    prev === OTHERS_EQUIPMENT_VALUE ? '' : OTHERS_EQUIPMENT_VALUE
+                  )
+                }
                 className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:underline"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -438,30 +610,45 @@ export function BeneficiaryRegistrationView({
               onChange={(e) => setEquipmentId(e.target.value)}
               className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
             >
-              <option value="">-- Select Equipment --</option>
-              {equipmentTypes.map((eq) => (
-                <option key={eq.id} value={eq.id}>
-                  {eq.nameEn}
-                  {eq.nameTa ? ` / ${eq.nameTa}` : ''} (Stock: {eq.availableStock})
+              <option value="">-- Select Equipment / உபகரணத்தை தெரிவு செய்க --</option>
+              {equipmentDropdownOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
                 </option>
               ))}
+              {editingBeneficiary &&
+                equipmentId &&
+                equipmentId !== OTHERS_EQUIPMENT_VALUE &&
+                !equipmentDropdownOptions.some((o) => o.value === equipmentId) && (
+                  <option value={equipmentId}>{editingBeneficiary.equipmentName}</option>
+                )}
+              <option value={OTHERS_EQUIPMENT_VALUE}>
+                ஏனையவை / Others (புதிதாக தட்டச்சு செய்க / Type New)
+              </option>
             </select>
 
-            {addingEquipment && (
-              <div className="mt-2 p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
+            {isOthersSelected && (
+              <div className="mt-2 p-3 bg-blue-50/70 border border-blue-200 rounded-lg space-y-2">
+                <div className="text-xs font-semibold text-blue-900">
+                  ஏனையவை / Others — புதிய உபகரணத்தை தட்டச்சு செய்க *
+                </div>
                 <input
                   type="text"
-                  placeholder="Equipment Name (EN) *"
+                  required
+                  autoFocus
+                  maxLength={150}
+                  placeholder="Type new equipment name (English or Tamil) *"
                   value={newEqNameEn}
                   onChange={(e) => setNewEqNameEn(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded"
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
                 <input
                   type="text"
-                  placeholder="Tamil Name (Optional)"
+                  maxLength={150}
+                  placeholder="தமிழ் பெயர் / Tamil Name (Optional)"
                   value={newEqNameTa}
                   onChange={(e) => setNewEqNameTa(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded"
+                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
                 <div className="flex items-center gap-2">
                   <select
@@ -478,13 +665,18 @@ export function BeneficiaryRegistrationView({
                   <button
                     type="button"
                     onClick={handleAddEquipmentInline}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-white bg-blue-700 rounded hover:bg-blue-800"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-white bg-blue-700 rounded hover:bg-blue-800 whitespace-nowrap"
                   >
-                    <Check className="w-3 h-3" /> Add
+                    <Check className="w-3 h-3" /> Add &amp; Select
                   </button>
                   <button
                     type="button"
-                    onClick={() => setAddingEquipment(false)}
+                    onClick={() => {
+                      setEquipmentId('');
+                      setNewEqNameEn('');
+                      setNewEqNameTa('');
+                    }}
+                    title={t.common.cancel}
                     className="p-1.5 text-slate-500 hover:text-slate-700"
                   >
                     <X className="w-3.5 h-3.5" />
